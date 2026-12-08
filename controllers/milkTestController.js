@@ -45,7 +45,7 @@ const checkTestAccess = (req, session) => {
     return (
         req.user.role === "farmer" &&
         String(session.farmerId?._id || session.farmerId) ===
-            String(requesterId)
+        String(requesterId)
     );
 };
 
@@ -151,7 +151,8 @@ const startMilkTest = async (req, res) => {
         const {
             mode,
             farmerId,
-            farmerCustomId
+            farmerCustomId,
+            milkType
         } = req.body;
 
         // Validate mode.
@@ -167,6 +168,21 @@ const startMilkTest = async (req, res) => {
                     "Invalid mode. Use 0 for Adulteration or 1 for Analysis."
             });
         }
+
+        // Validate milk type
+        const allowedMilkTypes = ["COW", "BUFFALO", "PACKET"];
+
+        const selectedMilkType = String(milkType || "")
+            .trim()
+            .toUpperCase();
+
+        if (!allowedMilkTypes.includes(selectedMilkType)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid milk type. Use COW, BUFFALO or PACKET."
+            });
+        }
+
 
         const requesterId = getRequesterId(req);
 
@@ -241,7 +257,8 @@ const startMilkTest = async (req, res) => {
             farmerCustomId: farmer.userId,
             requestedBy: requesterId,
             requestedByRole: req.user.role,
-            mode: Number(mode)
+            mode: Number(mode),
+            milkType: selectedMilkType
         });
 
         return res.status(201).json({

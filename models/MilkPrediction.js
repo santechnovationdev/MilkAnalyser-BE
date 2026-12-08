@@ -22,6 +22,11 @@ const milkPredictionSchema = new mongoose.Schema(
             enum: [0, 1],
             required: true
         },
+        milkType: {
+            type: String,
+            enum: ["COW", "BUFFALO", "PACKET"],
+            required: true
+        },
 
         // =================================
         // SAMPLE TYPE PREDICTION

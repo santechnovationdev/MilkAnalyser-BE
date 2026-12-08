@@ -56,11 +56,33 @@ const formatConfidence = (value) => {
 // DOWNLOAD PDF CONTROLLER
 // =======================================
 
+
+const MILK_STANDARDS = {
+    COW: {
+        label: "Cow Milk",
+        fat: 3.2,
+        snf: 8.3
+    },
+
+    BUFFALO: {
+        label: "Buffalo Milk",
+        fat: 5.0,
+        snf: 9.0
+    },
+
+    PACKET: {
+        label: "Packet Milk (Toned)",
+        fat: 3.0,
+        snf: 8.5
+    }
+};
+
 const downloadPredictionPdf = async (req, res) => {
     let browser;
 
     try {
-        const { farmer, prediction, testId } = res.locals.pdfData || {};
+        const { farmer, prediction, testId } =
+            res.locals.pdfData || {};
 
         if (!farmer || !prediction) {
             return res.status(404).json({
@@ -68,6 +90,19 @@ const downloadPredictionPdf = async (req, res) => {
                 message: "Farmer or prediction not found"
             });
         }
+        console.log("Predictio :", prediction)
+        // =======================================
+        // MILK TYPE AND STANDARDS
+        // =======================================
+
+        const milkType = String(
+            prediction?.milkType || ""
+        ).toUpperCase();
+
+        const milkStandard = MILK_STANDARDS[milkType];
+
+        const milkTypeLabel =
+            milkStandard?.label || "Not Available";
 
         // =======================================
         // FARMER DETAILS
@@ -86,6 +121,11 @@ const downloadPredictionPdf = async (req, res) => {
                     ${renderRow(
             "Farmer Name",
             farmer.name
+        )}
+
+                    ${renderRow(
+            "Milk Type",
+            milkTypeLabel
         )}
 
                     ${renderRow(
@@ -109,17 +149,25 @@ const downloadPredictionPdf = async (req, res) => {
 
         const isMilk = prediction.sampleType === "Milk";
 
-        const predictionCompleted = prediction.predictionStatus === "completed";
+        const predictionCompleted =
+            prediction.predictionStatus === "completed";
 
         if (!predictionCompleted) {
+
             predictionSection = `
                 <div class="warning">
                     Prediction was not completed successfully.
                 </div>
             `;
+
         } else if (!isMilk) {
-            predictionSection = ` <table>
-                    ${renderRow("Sample Type", prediction.sampleType)}
+
+            predictionSection = `
+                <table>
+                    ${renderRow(
+                "Sample Type",
+                prediction.sampleType
+            )}
 
                     ${renderRow(
                 "Detection Confidence",
@@ -136,11 +184,19 @@ const downloadPredictionPdf = async (req, res) => {
             )}
                 </div>
             `;
+
         } else {
-            // Always show detected sample type.
+
+            // =======================================
+            // SAMPLE TYPE DETAILS
+            // =======================================
+
             predictionSection = `
                 <table>
-                    ${renderRow("Sample Type", prediction.sampleType)}
+                    ${renderRow(
+                "Sample Type",
+                prediction.sampleType
+            )}
 
                     ${renderRow(
                 "Detection Confidence",
@@ -152,37 +208,150 @@ const downloadPredictionPdf = async (req, res) => {
             `;
 
             // =======================================
-            // MODE 1 - MILK QUALITY
+            // MODE 1 - MILK QUALITY ANALYSIS
             // =======================================
 
             if (Number(prediction.mode) === 1) {
+
                 predictionSection += `
-                    <h3>Milk Quality Analysis</h3>
+        <h3>Milk Quality Analysis</h3>
 
-                    <table>
-                        ${renderRow(
-                    "SNF",
-                    prediction.snf
-                )}
+        <table class="quality-table">
+            <thead>
+                <tr>
+                    <th>Milk Type</th>
+                    <th>SNF (%)</th>
+                    <th>Fat (%)</th>
+                    <th>Water (%)</th>
+                </tr>
+            </thead>
 
-                        ${renderRow(
-                    "Fat",
-                    prediction.fat
-                )}
+            <tbody>
+                <tr>
+                    <td>${escapeHtml(milkTypeLabel)}</td>
+                    <td>${escapeHtml(prediction.snf ?? "N/A")}</td>
+                    <td>${escapeHtml(prediction.fat ?? "N/A")}</td>
+                    <td>${escapeHtml(prediction.water ?? "N/A")}</td>
+                </tr>
+            </tbody>
+        </table>
 
-                        ${renderRow(
-                    "Water",
-                    prediction.water
-                )}
-                    </table>
-                `;
+        <h3>Fat and SNF Standard Comparison</h3>
+    `;
+
+                if (milkStandard) {
+
+                    const fatValue = Number(prediction.fat);
+
+                    const snfValue = Number(prediction.snf);
+
+                    const fatValid =
+                        prediction.fat !== null &&
+                        prediction.fat !== undefined &&
+                        prediction.fat !== "" &&
+                        Number.isFinite(fatValue);
+
+                    const snfValid =
+                        prediction.snf !== null &&
+                        prediction.snf !== undefined &&
+                        prediction.snf !== "" &&
+                        Number.isFinite(snfValue);
+
+                    const fatStatus = fatValid
+                        ? fatValue >= milkStandard.fat
+                            ? "Meets Standard"
+                            : "Below Standard"
+                        : "Not Available";
+
+                    const snfStatus = snfValid
+                        ? snfValue >= milkStandard.snf
+                            ? "Meets Standard"
+                            : "Below Standard"
+                        : "Not Available";
+
+                    predictionSection += `
+                        <table>
+                            <tr>
+                                <th>Parameter</th>
+                                <th>Predicted Value</th>
+                                <th>Minimum Standard</th>
+                                <th>Status</th>
+                            </tr>
+
+                            <tr>
+                                <td>Fat</td>
+
+                                <td>
+                                    ${fatValid
+                            ? `${escapeHtml(fatValue.toFixed(2))}%`
+                            : "N/A"
+                        }
+                                </td>
+
+                                <td>
+                                    ${milkStandard.fat.toFixed(1)}%
+                                </td>
+
+                                <td class="${fatValid && fatValue >= milkStandard.fat
+                            ? "status-success"
+                            : fatValid
+                                ? "status-warning"
+                                : ""
+                        }">
+                                    ${fatStatus}
+                                </td>
+                            </tr>
+
+                            <tr>
+                                <td>SNF</td>
+
+                                <td>
+                                    ${snfValid
+                            ? `${escapeHtml(snfValue.toFixed(2))}%`
+                            : "N/A"
+                        }
+                                </td>
+
+                                <td>
+                                    ${milkStandard.snf.toFixed(1)}%
+                                </td>
+
+                                <td class="${snfValid && snfValue >= milkStandard.snf
+                            ? "status-success"
+                            : snfValid
+                                ? "status-warning"
+                                : ""
+                        }">
+                                    ${snfStatus}
+                                </td>
+                            </tr>
+                        </table>
+
+                        <p class="standard-note">
+                            Note: The values shown are minimum
+                            composition standards. They are not
+                            upper and lower normal ranges.
+                        </p>
+                    `;
+
+                } else {
+
+                    predictionSection += `
+                        <div class="warning">
+                            Milk type is not available.
+                            Fat and SNF standard comparison
+                            cannot be displayed.
+                        </div>
+                    `;
+                }
             }
 
             // =======================================
-            // MODE 0 - ADULTERATION
+            // MODE 0 - ADULTERATION DETECTION
             // =======================================
 
             if (Number(prediction.mode) === 0) {
+
                 predictionSection += `
                     <h3>Adulteration Result</h3>
                 `;
@@ -190,6 +359,7 @@ const downloadPredictionPdf = async (req, res) => {
                 if (
                     prediction.adulterationPresent === true
                 ) {
+
                     predictionSection += `
                         <table>
                             ${renderRow(
@@ -205,15 +375,19 @@ const downloadPredictionPdf = async (req, res) => {
                     )}
                         </table>
                     `;
+
                 } else if (
                     prediction.adulterationPresent === false
                 ) {
+
                     predictionSection += `
                         <div class="success">
                             No adulteration detected
                         </div>
                     `;
+
                 } else {
+
                     predictionSection += `
                         <div class="warning">
                             Adulteration status is not available.
@@ -230,6 +404,7 @@ const downloadPredictionPdf = async (req, res) => {
         const html = `
         <!DOCTYPE html>
         <html lang="en">
+
         <head>
             <meta charset="UTF-8" />
 
@@ -266,7 +441,7 @@ const downloadPredictionPdf = async (req, res) => {
                 }
 
                 .section {
-                    margin-top: 25px;
+                    margin-top: 20px;
                     break-inside: avoid;
                 }
 
@@ -298,7 +473,7 @@ const downloadPredictionPdf = async (req, res) => {
                 }
 
                 th {
-                    width: 40%;
+                    width: 25%;
                     background: #f1f5f9;
                     font-weight: 600;
                 }
@@ -320,10 +495,29 @@ const downloadPredictionPdf = async (req, res) => {
                     border-radius: 8px;
                 }
 
+                .status-success {
+                    color: #166534;
+                    font-weight: bold;
+                    background: #dcfce7;
+                }
+
+                .status-warning {
+                    color: #92400e;
+                    font-weight: bold;
+                    background: #fef3c7;
+                }
+
+                .standard-note {
+                    margin-top: 10px;
+                    font-size: 11px;
+                    color: #64748b;
+                    line-height: 1.5;
+                }
+
                 .footer {
-                    margin-top: 35px;
+                    margin-top: 25px;
                     border-top: 1px solid #e2e8f0;
-                    padding-top: 12px;
+                    padding-top: 7px;
                     text-align: center;
                     font-size: 11px;
                     color: #64748b;
@@ -332,6 +526,7 @@ const downloadPredictionPdf = async (req, res) => {
         </head>
 
         <body>
+
             <div class="header">
                 <h1>MILK ANALYZER</h1>
                 <p>Milk Test Prediction Report</p>
@@ -341,14 +536,12 @@ const downloadPredictionPdf = async (req, res) => {
 
             <div class="section">
                 <h2>Prediction Results</h2>
+
                 ${predictionSection}
             </div>
 
             <div class="footer">
-                <p>
-                    Test ID:
-                    ${escapeHtml(testId)}
-                </p>
+
 
                 <p>
                     Prediction Date:
@@ -362,7 +555,9 @@ const downloadPredictionPdf = async (req, res) => {
                 </p>
 
                 <p>Generated by Milk Analyzer</p>
+
             </div>
+
         </body>
         </html>
         `;
@@ -412,6 +607,7 @@ const downloadPredictionPdf = async (req, res) => {
         return res.end(pdfBuffer);
 
     } catch (error) {
+
         console.error(
             "PDF Generation Error:",
             error
@@ -423,12 +619,15 @@ const downloadPredictionPdf = async (req, res) => {
                 message: "Unable to generate PDF"
             });
         }
+
     } finally {
+
         if (browser) {
             await browser.close();
         }
     }
 };
+
 
 module.exports = {
     downloadPredictionPdf

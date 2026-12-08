@@ -117,7 +117,7 @@ router.get("/:testId/download-pdf", async (req, res, next) => {
             },
             prediction: {
                 mode: prediction.mode,
-
+                milkType: prediction.milkType,
                 snf: prediction.snf,
                 fat: prediction.fat,
                 water: prediction.water,

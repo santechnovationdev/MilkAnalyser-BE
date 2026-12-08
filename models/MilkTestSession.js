@@ -18,7 +18,11 @@ const milkTestSessionSchema = new mongoose.Schema(
             trim: true,
             index: true
         },
-
+        milkType: {
+            type: String,
+            enum: ["COW", "BUFFALO", "PACKET"],
+            required: true
+        },
         // User who initiated the test (farmer or admin)
         requestedBy: {
             type: mongoose.Schema.Types.ObjectId,

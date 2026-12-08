@@ -203,8 +203,100 @@ function loadMilkAnalysisDataset() {
 
 // 3. Sample type classification dataset.
 // Milk = 0, Pure Water = 1, Empty Glass = 2.
-function loadSampleTypeDataset() {
-    const rows = readExcel(DATASET_PATHS.analysis);
+
+// 3. Sample type classification dataset.
+// Milk = 0, Pure Water = 1, Empty Glass = 2.
+// function loadSampleTypeDataset() {
+//     const rows = readExcel(DATASET_PATHS.analysis);
+
+//     validateSpectralColumns(rows);
+
+//     const features = [];
+//     const labels = [];
+//     const originalLabels = [];
+
+//     const classDistribution = {
+//         Milk: 0,
+//         "Pure Water": 0,
+//         "Empty Glass": 0
+//     };
+
+//     rows.forEach((row, index) => {
+//         const rowNumber = index + 2;
+
+//         const sampleType = String(
+//             row.Sample_Type || ""
+//         ).trim();
+
+//         if (
+//             !Object.prototype.hasOwnProperty.call(
+//                 SAMPLE_TYPE_MAPPING,
+//                 sampleType
+//             )
+//         ) {
+//             throw new Error(
+//                 `Invalid Sample_Type "${sampleType}" at row ${rowNumber}.`
+//             );
+//         }
+
+//         const spectralValues = SPECTRAL_COLUMNS.map(
+//             column => toNumber(row[column], column, rowNumber)
+//         );
+
+//         const label = SAMPLE_TYPE_MAPPING[sampleType];
+
+//         features.push(spectralValues);
+//         labels.push(label);
+//         originalLabels.push(sampleType);
+
+//         classDistribution[sampleType]++;
+//     });
+
+//     if (
+//         classDistribution.Milk === 0 ||
+//         classDistribution["Pure Water"] === 0 ||
+//         classDistribution["Empty Glass"] === 0
+//     ) {
+//         throw new Error(
+//             "All three sample types must have training samples."
+//         );
+//     }
+
+//     console.log("\nSample Type Class Distribution:");
+//     console.table(classDistribution);
+
+//     return {
+//         features,
+//         labels,
+//         originalLabels,
+//         featureNames: SPECTRAL_COLUMNS,
+//         classCount: 3,
+//         sampleCount: features.length,
+//         classDistribution,
+//         labelMapping: {
+//             0: "Milk",
+//             1: "Pure Water",
+//             2: "Empty Glass"
+//         }
+//     };
+// }
+
+
+// 3. Sample Type classification dataset.
+// Milk = 0, Pure Water = 1, Empty Glass = 2.
+// Mode 0 uses the adulteration dataset.
+// Mode 1 uses the milk analysis dataset.
+
+function loadSampleTypeDataset(mode = 1) {
+    const rows = mode === 0
+        ? readExcel(DATASET_PATHS.adulteration)
+        : mode === 1
+            ? readExcel(DATASET_PATHS.analysis)
+            : null;
+
+    if (!rows) {
+        throw new Error(`Invalid Sample Type mode: ${mode}`);
+    }
 
     validateSpectralColumns(rows);
 
@@ -212,34 +304,81 @@ function loadSampleTypeDataset() {
     const labels = [];
     const originalLabels = [];
 
+    const classDistribution = {
+        Milk: 0,
+        "Pure Water": 0,
+        "Empty Glass": 0
+    };
+
     rows.forEach((row, index) => {
         const rowNumber = index + 2;
 
-        const sampleType = String(
-            row.Sample_Type || ""
-        ).trim();
+        let sampleType;
 
-        if (
-            !Object.prototype.hasOwnProperty.call(
-                SAMPLE_TYPE_MAPPING,
-                sampleType
-            )
-        ) {
-            throw new Error(
-                `Invalid Sample_Type "${sampleType}" at row ${rowNumber}.`
+        if (mode === 0) {
+            // Mode 0: Adulteration Excel uses Label 1-10.
+            const label = toNumber(
+                row.Label,
+                "Label",
+                rowNumber
             );
+
+            if (!Number.isInteger(label) || label < 1 || label > 10) {
+                throw new Error(
+                    `Invalid adulteration label at row ${rowNumber}.`
+                );
+            }
+
+            if (label >= 1 && label <= 7) {
+                sampleType = "Milk";
+            } else if (label === 8) {
+                sampleType = "Pure Water";
+            } else if (label === 9) {
+                sampleType = "Empty Glass";
+            } else if (label === 10) {
+                sampleType = "Milk";
+            }
+        } else {
+            // Mode 1: Analysis Excel uses Sample_Type.
+            sampleType = String(
+                row.Sample_Type || ""
+            ).trim();
+
+            if (
+                !Object.prototype.hasOwnProperty.call(
+                    SAMPLE_TYPE_MAPPING,
+                    sampleType
+                )
+            ) {
+                throw new Error(
+                    `Invalid Sample_Type "${sampleType}" at row ${rowNumber}.`
+                );
+            }
         }
 
         const spectralValues = SPECTRAL_COLUMNS.map(
             column => toNumber(row[column], column, rowNumber)
         );
 
-        const label = SAMPLE_TYPE_MAPPING[sampleType];
-
         features.push(spectralValues);
-        labels.push(label);
+        labels.push(SAMPLE_TYPE_MAPPING[sampleType]);
         originalLabels.push(sampleType);
+
+        classDistribution[sampleType]++;
     });
+
+    if (
+        classDistribution.Milk === 0 ||
+        classDistribution["Pure Water"] === 0 ||
+        classDistribution["Empty Glass"] === 0
+    ) {
+        throw new Error(
+            `All three Sample Type classes must have training samples for Mode ${mode}.`
+        );
+    }
+
+    console.log(`\nSample Type Class Distribution - Mode ${mode}:`);
+    console.table(classDistribution);
 
     return {
         features,
@@ -248,6 +387,8 @@ function loadSampleTypeDataset() {
         featureNames: SPECTRAL_COLUMNS,
         classCount: 3,
         sampleCount: features.length,
+        mode,
+        classDistribution,
         labelMapping: {
             0: "Milk",
             1: "Pure Water",
@@ -255,6 +396,11 @@ function loadSampleTypeDataset() {
         }
     };
 }
+
+
+
+
+
 
 // Standard scaler.
 function fitStandardScaler(data) {
